@@ -46,13 +46,28 @@ def main():
         stats = pool.statistics
 
     elapsed = time.perf_counter() - start
-    print(f"Задач запланировано: {args.tasks:,}".replace(",", " "))
-    print(f"Задач выполнено:     {counter.value:,}".replace(",", " "))
-    print(f"Начальное число потоков: {args.workers}")
-    print(f"Рабочих потоков на момент завершения задач: {stats.total_workers}")
-    print(f"Максимальный размер очереди: {args.queue_size}")
-    print(f"Время выполнения:    {elapsed:.3f} с")
-    print(f"Успешно: {stats.succeeded}; ошибок: {stats.failed}; отменено: {stats.cancelled}")
+    print("\nДемонстрация пула потоков")
+    print("=" * 40)
+    print("Параметры:")
+    details = (
+        ("Задач запланировано", f"{args.tasks:,}".replace(",", " ")),
+        ("Рабочих потоков", args.workers),
+        ("Максимальный размер очереди", args.queue_size),
+    )
+    for label, value in details:
+        print(f"  {label:<30} {value}")
+
+    print("-" * 40)
+    print("Результаты:")
+    results = (
+        ("Задач выполнено", f"{counter.value:,}".replace(",", " ")),
+        ("Успешно", stats.succeeded),
+        ("С ошибками", stats.failed),
+        ("Отменено", stats.cancelled),
+        ("Время выполнения", f"{elapsed:.3f} с"),
+    )
+    for label, value in results:
+        print(f"  {label:<30} {value}")
 
 
 if __name__ == "__main__":
