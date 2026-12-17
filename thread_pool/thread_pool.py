@@ -7,7 +7,6 @@ from .task import Priority, Task
 from .task_queue import TaskQueue
 
 
-# Пул потоков для параллельного выполнения задач
 class ThreadPool:
     def __init__(self, num_threads, max_queue_size=None, *, aging_interval=1.0):
         if num_threads <= 0:
@@ -52,6 +51,7 @@ class ThreadPool:
                 raise RuntimeError("Нельзя добавить задачу после остановки пула")
 
             while self._tasks.full():
+                # Рабочий поток не должен блокироваться на свободном месте в своей же очереди
                 if getattr(self._worker_local, "active", False):
                     raise RuntimeError("Рабочий поток не может ждать свободного места в собственной очереди")
                 remaining = None if deadline is None else deadline - time.monotonic()
@@ -89,6 +89,7 @@ class ThreadPool:
                 cancelled = False
                 failed = False
                 try:
+                    # Отмена Future выполняется до запуска пользовательской функции
                     if not task.future.set_running_or_notify_cancel():
                         cancelled = True
                     else:
@@ -109,6 +110,7 @@ class ThreadPool:
                         else:
                             self._succeeded += 1
                         self._unfinished_tasks -= 1
+                        # Уведомление выполняется только после полной обработки очереди
                         if self._unfinished_tasks == 0:
                             self._tasks_done.notify_all()
         finally:

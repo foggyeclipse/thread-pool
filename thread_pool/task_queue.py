@@ -2,7 +2,6 @@ import heapq
 import time
 
 
-# Очередь задач с приоритетами и повышением приоритета при ожидании
 class TaskQueue:
     def __init__(self, max_size=None, aging_interval=1.0):
         if max_size is not None and max_size <= 0:
@@ -24,9 +23,9 @@ class TaskQueue:
         task.submitted_at = now
         task.sequence = self._sequence
         self._sequence += 1
+        # Последнее поле sequence сохраняет FIFO-порядок при одинаковом приоритете
         heapq.heappush(self._tasks, (int(task.priority), task.sequence, task))
 
-    # Извлекает задачу с наивысшим текущим приоритетом
     def get(self):
         self._refresh_priorities()
         _, _, task = heapq.heappop(self._tasks)
@@ -34,7 +33,7 @@ class TaskQueue:
             self._next_aging_check = None
         return task
 
-    # Повышает приоритет задач, которые долго находятся в очереди
+    # Рассчитывает приоритет задач с учетом времени ожидания
     def _refresh_priorities(self):
         if not self._tasks or time.monotonic() < self._next_aging_check:
             return
