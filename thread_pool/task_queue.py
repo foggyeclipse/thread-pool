@@ -1,5 +1,7 @@
-import heapq
+from collections import deque
 import time
+
+from .task import Priority
 
 
 class TaskQueue:
@@ -7,54 +9,70 @@ class TaskQueue:
         if max_size is not None and max_size <= 0:
             raise ValueError("Размер очереди должен быть больше нуля")
         if aging_interval <= 0:
-            raise ValueError("Интервал повышения приоритета должен быть больше нуля")
+            raise ValueError(
+                "Интервал повышения приоритета должен быть больше нуля"
+            )
 
         self._max_size = max_size
         self._aging_interval = aging_interval
-        self._tasks = []
+
+        # Отдельная FIFO-очередь для каждой исходной категории приоритета
+        self._queues = {
+            Priority.HIGH: deque(),
+            Priority.NORMAL: deque(),
+            Priority.LOW: deque(),
+        }
+
         self._sequence = 0
-        self._next_aging_check = None
 
     def put(self, task):
-        now = time.monotonic()
-        if not self._tasks:
-            self._next_aging_check = now + self._aging_interval
-
-        task.submitted_at = now
+        task.submitted_at = time.monotonic()
         task.sequence = self._sequence
         self._sequence += 1
-        # Последнее поле sequence сохраняет FIFO-порядок при одинаковом приоритете
-        heapq.heappush(self._tasks, (int(task.priority), task.sequence, task))
+
+        self._queues[task.priority].append(task)
 
     def get(self):
-        self._refresh_priorities()
-        _, _, task = heapq.heappop(self._tasks)
-        if not self._tasks:
-            self._next_aging_check = None
-        return task
-
-    # Рассчитывает приоритет задач с учетом времени ожидания
-    def _refresh_priorities(self):
-        if not self._tasks or time.monotonic() < self._next_aging_check:
-            return
+        if self.empty():
+            raise IndexError("Извлечение из пустой очереди")
 
         now = time.monotonic()
-        updated = []
-        for _, sequence, task in self._tasks:
-            waiting_time = now - task.submitted_at
-            promotions = int(waiting_time / self._aging_interval)
-            effective_priority = max(0, int(task.priority) - promotions)
-            updated.append((effective_priority, sequence, task))
+        best_queue = None
+        best_task = None
+        best_key = None
 
-        self._tasks = updated
-        heapq.heapify(self._tasks)
-        self._next_aging_check = now + self._aging_interval
+        # Достаточно проверить первые задачи трёх очередей:
+        # внутри каждой очереди они расположены по времени поступления
+        for priority in (Priority.HIGH, Priority.NORMAL, Priority.LOW):
+            queue = self._queues[priority]
+            if not queue:
+                continue
+
+            task = queue[0]
+            waiting_time = max(0.0, now - task.submitted_at)
+            promotions = int(waiting_time / self._aging_interval)
+            effective_priority = max(
+                0, int(task.priority) - promotions
+            )
+
+            # При равном эффективном приоритете сохраняем общий FIFO
+            key = (effective_priority, task.sequence)
+            if best_key is None or key < best_key:
+                best_key = key
+                best_queue = queue
+                best_task = task
+
+        best_queue.popleft()
+        return best_task
 
     def empty(self):
-        return not self._tasks
+        return all(not queue for queue in self._queues.values())
 
     def full(self):
-        return self._max_size is not None and len(self._tasks) >= self._max_size
+        return (
+            self._max_size is not None
+            and self.qsize() >= self._max_size
+        )
 
     def qsize(self):
-        return len(self._tasks)
+        return sum(len(queue) for queue in self._queues.values())
